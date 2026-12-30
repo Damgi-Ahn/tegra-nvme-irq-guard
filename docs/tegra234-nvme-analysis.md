@@ -42,9 +42,10 @@ Boards in normal use (builds, tests, large reads), one boot each (measured):
 - Users report the same message on Orin with WD, Kingston and other Crucial drives
   ([forum thread](https://forums.developer.nvidia.com/t/nvme-timeout-completion-polled/380388)).
 
-The stalls hit every I/O queue except queue 1, the queue of CPU 0. It had none in
-64 stalls collected from six boards, and none in a later run with about 1700.
-CPU 0 is also the CPU that takes all the interrupts (measured, not explained).
+Queue 1, the queue of CPU 0, is hit much less than the others. It had none of 64
+stalls collected from six boards. With the module, which also sees waits that end
+by themselves, it had 36 of 2729. CPU 0 is also the CPU that takes all the
+interrupts (measured, not explained).
 
 Large reads make it easy to reproduce: 1 MiB `O_DIRECT` reads from 8 CPUs gave
 tens to hundreds of stalls in four minutes.
@@ -118,7 +119,13 @@ privileges). The next completion on a queue also collects the one that was misse
 This shows that the entry is in memory and that any later look at the queue is
 enough. It is the reason for the module.
 
-**Pinning the writer to CPU 0** to use the queue without stalls: do not do this. In
+**This module.** Reads slower than 0.5 s went from 581 in three one minute runs to 0
+in three runs, the slowest read from 3.2 s to 0.012 s. The numbers are in the
+[README](../README.md#results). One wake-up per event was enough. So the entry is in
+memory and complete, and nobody looks. The drive had finished in every case. This
+does not decide between A and B.
+
+**Pinning the writer to CPU 0** to use the queue with the fewest stalls: do not do this. In
 one run writes were held up for 148 s.
 
 Reported as not helping in the forum thread, not repeated here: turning off APST,
@@ -129,7 +136,7 @@ interrupts, PCIe Gen3. ASPM L1 was already off on our boards.
 
 | | Change | Effort and risk |
 |---|---|---|
-| 1 | **This module**: look at the queue heads from a timer, wake the interrupt thread | No reboot, nothing replaced. Bounds the stall to a few milliseconds if the idea holds. Depends on a private structure |
+| 1 | **This module**: look at the queue heads from a timer, wake the interrupt thread | No reboot, nothing replaced. Bounds the stall to a few milliseconds (measured on one board). Depends on a private structure |
 | 2 | The same check inside `nvme.ko` | Cleaner, but the driver is in the initrd of boards that boot from NVMe, and it has to follow every kernel update |
 | 3 | Route the MSIs through GICv2m | Removes the DesignWare receiver from the path and spreads the interrupts over the CPUs. Needs a patched kernel image and a device tree overlay. A community port is in the forum thread |
 | 4 | A fix from NVIDIA | A reply in the forum thread says it is a known issue that is being tracked. No date |
@@ -137,6 +144,6 @@ interrupts, PCIe Gen3. ASPM L1 was already off on our boards.
 ## 7. Open questions
 
 - Is A right? See the test in section 4.
-- Why does queue 1 never stall?
+- Why does queue 1 stall so rarely?
 - Does the module change latency or CPU load in normal use?
 - Suspend and resume, controller reset under load.

@@ -3,7 +3,7 @@
 A small out-of-tree kernel module for Jetson AGX Orin (Tegra234) that recovers
 NVMe completions whose interrupt had no effect.
 
-**Status: experimental.** It builds against L4T 36.5 (kernel 5.15.199) and
+**Status: experimental, works on the one board it was tried on.** It builds against L4T 36.5 (kernel 5.15.199) and
 L4T 39.2 (kernel 6.8.12). See [Results](#results) for what has been measured.
 
 ## The problem
@@ -83,7 +83,28 @@ Nothing is installed. After a reboot the module is gone.
 
 ## Results
 
-Not measured yet.
+One AGX Orin, kernel 6.8.12-tegra, 500 GB PCIe Gen4 SSD, 1 MiB `O_DIRECT` reads
+from 8 CPUs, 60 s per run, runs in the order of the table. The block layer timeout
+was set to 2 s, so without the module a stall lasts 2 to 3 s here instead of 30 s.
+
+| `recover` | Found waiting | Woken | Reads slower than 0.5 s | Slowest read | Reads |
+|---|---|---|---|---|---|
+| N | 243 | 0 | 200 | 3.234 s | 161448 |
+| Y | 828 | 828 | **0** | **0.012 s** | 222640 |
+| N | 535 | 0 | 200 | 2.109 s | 156581 |
+| Y | 504 | 504 | **0** | **0.010 s** | 177371 |
+| N | 192 | 0 | 181 | 2.070 s | 150696 |
+| Y | 427 | 427 | **0** | **0.012 s** | 172536 |
+
+- 581 slow reads without recovery, 0 with it. 22 % more data was read in total.
+- One wake-up was enough every time (`woken` equals `found waiting`), so the
+  entries were in memory and complete.
+- No request was handled twice as far as the kernel log can tell: no errors, no
+  resets, no warnings.
+
+Not measured: kernel 5.15 (it builds, it was not loaded), the default 30 s
+timeout, writes, mixed loads, hours of running, CPU cost, controller reset,
+suspend.
 
 ## License
 
