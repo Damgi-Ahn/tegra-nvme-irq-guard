@@ -33,6 +33,8 @@ One explanation that fits is that the interrupt is delivered before the
 completion entry is visible in memory. **This is a guess, it is not proven.**
 The module works the same way whether the interrupt came early or never came.
 
+More in [docs/tegra234-nvme-analysis.md](docs/tegra234-nvme-analysis.md).
+
 ## What the module does
 
 It does not replace the nvme driver and does not touch the device. A timer
